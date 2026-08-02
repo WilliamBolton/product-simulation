@@ -119,15 +119,18 @@ Each product has:
 - **Exclusivity quarters** (4-12): How long before post-launch competitor erosion accelerates.
 - **Area type**: One of `growth_saas`, `mass_consumer`, `sticky_enterprise`, `viral_mobile`, `regulated_fintech`. Determines correlated parameter ranges (conversion, churn, volatility, market size, price).
 
-### Area Type Analogues
+### Area Type Characteristics
 
-| Area Type | Clinical Analogue | Key Characteristics |
-|-----------|------------------|---------------------|
-| `growth_saas` | Orphan drug | Small population, high signal, low competition |
-| `mass_consumer` | Large population trial | Large market, high churn, high competition |
-| `sticky_enterprise` | Chronic disease programme | Tiny market, very high price, low volatility |
-| `viral_mobile` | Fast-recruiting trial | Huge market, low price, high volatility |
-| `regulated_fintech` | Regulatory-heavy programme | Medium market, moderate volatility |
+| Area Type | Key Characteristics |
+|-----------|---------------------|
+| `growth_saas` | Small population, high signal, low competition |
+| `mass_consumer` | Large market, high churn, high competition |
+| `sticky_enterprise` | Tiny market, very high price, low volatility |
+| `viral_mobile` | Huge market, low price, high volatility |
+| `regulated_fintech` | Medium market, moderate volatility |
+
+Clinical analogues for each area type are in the README under Mapping to Clinical
+Development.
 
 ---
 
@@ -223,10 +226,11 @@ The probabilistic generation simulates real-world information availability — n
 
 | Model | Training Data | Method |
 |-------|---------------|--------|
-| `bc` | Heuristic trajectories | Supervised learning (behavioural cloning) |
+| `bc` | Heuristic + informed greedy + optimal trajectories | Supervised learning (behavioural cloning) |
 | `bc_greedy` | Informed greedy trajectories | Supervised learning (behavioural cloning) |
 | `bc_optimal` | Optimal beam search trajectories | Supervised learning (behavioural cloning) |
 | `bc_mix` | Informed greedy + optimal combined | Supervised learning (behavioural cloning) |
+| `bc_all` | Every policy that produced trajectories, including random | Supervised learning (behavioural cloning) |
 | `pref` | Pairwise preferences from trajectory pairs | Preference learning (reward model with gate head) |
 | `cql` | All trajectories | Offline RL (Conservative Q-Learning) |
 | `iql` | All trajectories | Offline RL (Implicit Q-Learning) |
@@ -245,33 +249,12 @@ The probabilistic generation simulates real-world information availability — n
 
 ## Training Pipeline
 
-```bash
-# 1. Generate products
-uv run sim generate-products --n 200
-
-# 2. Generate trajectories (heuristic, informed_greedy, mixed, random)
-uv run sim generate-trajectories --policy all
-
-# 3. Train all offline models (BC, Pref, CQL, IQL, AWAC, IRL)
-uv run sim train-all
-
-# 4. Train online models
-uv run sim train-dqn
-uv run sim train-ppo
-
-# 5. Train Decision Transformer
-uv run sim train-dt
-
-# 6. Evaluate everything
-uv run sim eval-all --optimal-n 40
-```
-
-### Pipeline Details
+The commands themselves are listed in the README CLI table. What each stage does:
 
 1. **generate-products**: Creates `n` products with `ProductHidden` + `ProductBrief` pairs. Deterministic from seed.
 2. **generate-trajectories**: Runs policies on 80% of products (train split). Saves trajectories + test product IDs.
-3. **train-all**: Trains offline models from trajectories:
-   - BC models: supervised cross-entropy on action/gate/plan labels (4 variants)
+3. **train-all-offline**: Trains offline models from trajectories:
+   - BC models: supervised cross-entropy on action/gate/plan labels (5 variants)
    - Pref model: Bradley-Terry loss on trajectory pairs
    - CQL: Conservative Q-Learning with bootstrapping
    - IQL: Implicit Q-Learning with expectile regression
@@ -310,9 +293,11 @@ uv run sim eval-all --optimal-n 40
 ### Gate Accuracy
 
 Outcome-based evaluation rather than checking against fixed conditions:
-- **go**: Correct if profit improved within 2 subsequent steps
-- **no_go**: Correct if final profit <= profit at decision point
-- **pivot**: Correct if profit improved within 4 subsequent steps
+- **go**: Correct if profit 2 steps later exceeds profit at the decision point
+- **no_go**: Correct if final profit does not exceed profit at the decision point (with a 1000 tolerance)
+- **pivot**: Correct if profit 3 steps later exceeds profit at the decision point
+
+Each check reads the profit at the end of its lookahead window, not the maximum within it.
 
 ---
 
@@ -415,5 +400,3 @@ The indication head predicts which indication to pivot to when the gate head pre
 - **Stage pivot target learning**: Learned models predict stage pivot targets via a 5-class auxiliary head, trained on beam search data that explores all valid regression depths.
 - **Deterministic simulator**: All transitions are deterministic given seed. This enables optimal beam search but means policies aren't tested on stochastic outcomes.
 - **No concurrent programmes**: Only one indication is active at a time. The indication branching infrastructure is a stepping stone toward managing multiple indications simultaneously with shared budgets.
-
-See [FUTURE_WORK.md](FUTURE_WORK.md) for planned extensions.

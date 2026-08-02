@@ -9,8 +9,8 @@ wheels/
 # Virtual environments
 .venv
 
-# Data (generated at runtime)
-data/
+# Data (generated at runtime) - repo root only, not src/productsim/data/
+/data/
 
 # IDE
 .idea/
@@ -31,3 +31,6 @@ data/
 Thumbs.db
 
 # uv (uv.lock committed for reproducibility)
+
+# Generated results - regenerate with 'sim eval-all'
+/results/
